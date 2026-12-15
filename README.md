@@ -46,13 +46,16 @@ DS300_Nhom3_Course-Recommendation/
 │   │   ├── content_based/               # ContentBasedRecommender (TF-IDF, VN Bi-Encoder, BGE-M3)
 │   │   ├── graph_based/                 # KGCN-UP (Bài báo 1) & S-KGCN-UP+ (Cải tiến của nhóm)
 │   │   └── hybrid.py                    # Adaptive-Hybrid & Two-Stage-Hybrid
-│   └── evaluation/
-│       └── metrics.py                   # Full-ranking evaluator (HR/Recall/Precision/NDCG/MRR/AUC/Coverage/ILD/Novelty + Wilcoxon)
+│   ├── evaluation/
+│   │   └── metrics.py                   # Full-ranking evaluator (HR/Recall/Precision/NDCG/MRR/AUC/Coverage/ILD/Novelty + Wilcoxon)
+│   └── recommendation/
+│       └── demo_engine.py               # Điều phối 14 mô hình, giải thích KG/BGE-M3 & tìm kiếm tiếng Việt cho Demo
 ├── experiments/
 │   ├── configs/                         # Cấu hình thực nghiệm
 │   └── results/                         # Bảng kết quả raw từ thực nghiệm Kaggle
 ├── artifacts/                           # Embeddings & checkpoint nhẹ từ Kaggle cho Demo
-├── app/                                 # Ứng dụng minh họa Streamlit (User-based & Query-based)
+├── app/
+│   └── streamlit_app.py                 # Ứng dụng minh họa Streamlit 4 tab (User, Query, Arena, Dashboard)
 ├── reports/
 │   ├── figures/                         # Biểu đồ EDA & so sánh mô hình (PNG 300 DPI)
 │   ├── tables/                          # Bảng tổng hợp đưa vào báo cáo ACL
@@ -90,4 +93,7 @@ python tests/test_pipeline.py
 # 6. Chạy full thực nghiệm 14 mô hình + 4 Ablation trên Kaggle GPU
 # Upload notebooks/03_kaggle_experiments.ipynb lên Kaggle (bật GPU T4/P100 + Internet ON) -> Run All
 # Tải kaggle_outputs.zip và giải nén vào thư mục gốc của repo
+
+# 7. Khởi chạy ứng dụng minh họa Streamlit (4 tab)
+streamlit run app/streamlit_app.py
 ```
