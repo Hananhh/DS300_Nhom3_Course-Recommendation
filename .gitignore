@@ -25,6 +25,7 @@ Thumbs.db
 *.onnx
 *.h5
 artifacts/*.npy
+artifacts/*.npz
 artifacts/*.sig
 kaggle_outputs.zip
 !artifacts/.gitkeep
