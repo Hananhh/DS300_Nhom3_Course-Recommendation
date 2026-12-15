@@ -26,9 +26,8 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.markdown(
-    """
-    <style>
+CUSTOM_CSS = """
+<style>
     .block-container {
         padding-top: 1.4rem !important;
         padding-bottom: 2rem !important;
@@ -206,10 +205,9 @@ st.markdown(
         font-size: 0.90rem !important;
         font-weight: 600 !important;
     }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+</style>
+"""
+st.markdown("\n".join(line.strip() for line in CUSTOM_CSS.splitlines() if line.strip()), unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Đang nạp dữ liệu và mô hình...")
@@ -261,27 +259,32 @@ def render_course_card(
     if raw_reason:
         reason_html = f'<div class="c-reason"><b>{html.escape(reason_prefix)}:</b> {html.escape(raw_reason)}</div>'
 
-    st.markdown(
-        f"""
-        <div class="{cls}">
-            <div class="c-head">
-                <div class="c-title"><span class="c-rank">#{rank:02d}</span>{title_html}</div>
-                <div class="score-pill">Độ phù hợp: {score}</div>
-            </div>
-            <div class="c-meta-grid">
-                {hit_tag}
-                <span class="tag">{cat}</span>
-                <span><span class="meta-lbl">Giảng viên:</span>{teacher}</span>
-                <span><span class="meta-lbl">Học phí:</span>{price}</span>
-                <span><span class="meta-lbl">Thời lượng:</span>{dur}</span>
-                <span><span class="meta-lbl">Đánh giá:</span>{rating}</span>
-                {alpha_html}
-            </div>
-            {reason_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
+    meta_parts = []
+    if hit_tag:
+        meta_parts.append(hit_tag)
+    meta_parts.extend(
+        [
+            f'<span class="tag">{cat}</span>',
+            f'<span><span class="meta-lbl">Giảng viên:</span>{teacher}</span>',
+            f'<span><span class="meta-lbl">Học phí:</span>{price}</span>',
+            f'<span><span class="meta-lbl">Thời lượng:</span>{dur}</span>',
+            f'<span><span class="meta-lbl">Đánh giá:</span>{rating}</span>',
+        ]
     )
+    if alpha_html:
+        meta_parts.append(alpha_html)
+
+    card_html = (
+        f'<div class="{cls}">'
+        f'<div class="c-head">'
+        f'<div class="c-title"><span class="c-rank">#{rank:02d}</span>{title_html}</div>'
+        f'<div class="score-pill">Độ phù hợp: {score}</div>'
+        f'</div>'
+        f'<div class="c-meta-grid">{"".join(meta_parts)}</div>'
+        f'{reason_html}'
+        f'</div>'
+    )
+    st.markdown(card_html, unsafe_allow_html=True)
 
 
 def render_arena_card(row: pd.Series, show_gt: bool = False) -> None:
@@ -293,18 +296,13 @@ def render_arena_card(row: pd.Series, show_gt: bool = False) -> None:
     price = fmt_vnd(float(row["price_vnd"]))
     score = f"{float(row['score']):.3f}"
     hit_tag = ' <span class="tag tag-hit">Trúng Test</span>' if is_hit else ""
-    st.markdown(
-        f"""
-        <div class="{cls}">
-            <div class="arena-title"><span class="c-rank">#{rank:02d}</span>{title}{hit_tag}</div>
-            <div class="arena-meta">
-                <span>{cat} · {price}</span>
-                <span><b>Điểm: {score}</b></span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    arena_html = (
+        f'<div class="{cls}">'
+        f'<div class="arena-title"><span class="c-rank">#{rank:02d}</span>{title}{hit_tag}</div>'
+        f'<div class="arena-meta"><span>{cat} · {price}</span><span><b>Điểm: {score}</b></span></div>'
+        f'</div>'
     )
+    st.markdown(arena_html, unsafe_allow_html=True)
 
 
 def main() -> None:
@@ -332,15 +330,13 @@ def main() -> None:
 
     dot_cls = "dot-ok" if engine.hybrid_uses_skgcn else "dot-warn"
     mode_lbl = "Đủ 14 mô hình (Kaggle ckpt)" if engine.hybrid_uses_skgcn else f"Chế độ nhẹ ({len(engine.available_models)}/14 mô hình)"
-    st.markdown(
-        f"""
-        <div class="topbar">
-            <div class="topbar-title">Hệ thống Khuyến nghị Khóa học Unica</div>
-            <div class="topbar-meta"><span class="status-dot {dot_cls}"></span>{mode_lbl} · {engine.bundle.n_items:,} khóa học</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    topbar_html = (
+        f'<div class="topbar">'
+        f'<div class="topbar-title">Hệ thống Khuyến nghị Khóa học Unica</div>'
+        f'<div class="topbar-meta"><span class="status-dot {dot_cls}"></span>{mode_lbl} · {engine.bundle.n_items:,} khóa học</div>'
+        f'</div>'
     )
+    st.markdown(topbar_html, unsafe_allow_html=True)
 
     tab_rec, tab_search, tab_arena = st.tabs(
         ["Gợi ý cá nhân hóa", "Tìm kiếm theo nhu cầu", "So sánh mô hình"]
