@@ -1,0 +1,41 @@
+{
+  "adaptive_hybrid": {
+    "alpha_max": 0.65,
+    "lam_u": 1.0,
+    "lam_i": 0.5
+  },
+  "two_stage_hybrid": {
+    "top_m": 50,
+    "stage2_weight": 0.35
+  },
+  "best_neural_hparams": {
+    "BPR-MF": {
+      "emb_dim": 64,
+      "reg": 0.001,
+      "best_epoch": 80
+    },
+    "NCF": {
+      "emb_dim": 32,
+      "reg": 0.0001,
+      "best_epoch": 28
+    },
+    "LightGCN": {
+      "emb_dim": 64,
+      "reg": 0.001,
+      "best_epoch": 25
+    },
+    "KGCN-UP": {
+      "emb_dim": 32,
+      "reg": 0.001,
+      "best_epoch": 50
+    },
+    "S-KGCN-UP+": {
+      "emb_dim": 32,
+      "reg": 0.0001,
+      "best_epoch": 20
+    }
+  },
+  "best_warm_model": "Two-Stage-Hybrid",
+  "best_user_cold_model": "Adaptive-Hybrid",
+  "best_item_cold_model": "BGE-M3-CBF"
+}

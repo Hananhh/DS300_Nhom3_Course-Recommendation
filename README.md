@@ -62,6 +62,9 @@ DS300_Nhom3_Course-Recommendation/
 │   └── paper/                           # Báo cáo cuối kỳ định dạng ACL (LaTeX & PDF)
 ├── tests/
 │   └── test_pipeline.py                 # Kiểm thử độ đo, chống rò rỉ dữ liệu & toàn bộ pipeline mô hình
+├── docs/
+│   ├── PROJECT_DOCUMENTATION.md         # Tài liệu mô tả chi tiết lộ trình 6 giai đoạn, kỹ thuật, công cụ & trích dẫn
+│   └── architecture_pipeline.drawio     # Sơ đồ kiến trúc Draw.io 2 trang (End-to-End Pipeline & S-KGCN-UP+ Hybrid)
 ├── requirements.txt
 └── .gitignore
 ```
