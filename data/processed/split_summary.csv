@@ -1,0 +1,7 @@
+﻿Tập,Rows,Users,Courses
+train_main (Warm + Cold2[0] + Cold1),6934,5721,1534
+"val_warm (User >= 3, kế cuối)",518,518,428
+"test_warm (User >= 3, cuối cùng)",518,518,416
+"test_user_cold (User == 2, khóa 2)",747,747,576
+train_for_item_cold (ẩn 15% khóa),6365,5273,1417
+test_item_cold (khóa mới 0 train),179,179,123
