@@ -31,7 +31,7 @@ Sơ đồ kiến trúc đầy đủ được thiết kế bằng **Draw.io** t�
 ## 3. Kế hoạch Thực hiện Chi tiết từng Giai đoạn
 
 ### Giai đoạn 1 – Thu thập Dữ liệu Thực tế từ Unica.vn
-- **Mã nguồn:** `src/data/scrape_listing.py`, `src/data/scrape_details_reviews.py`, `src/data/eda_audit.py`.
+- **Mã nguồn:** `src/data/scrape_listing.py`, `src/data/scrape_details_reviews.py`.
 - **Thách thức kỹ thuật & Giải pháp:**
   - Unica không cung cấp API công khai và chặn các IP máy chủ đám mây (Colab), nên triển khai thu thập bằng **Selenium (Chrome headless/local)** kết hợp **BeautifulSoup4** với đa luồng an toàn (`--workers 3`) và cơ chế lưu điểm dừng (*checkpoint/resume*).
   - Bóc tách đúng `href` thật từ cấu trúc DOM `<article><h3>`, thu thập đủ **14 danh mục** (`2.085` khóa học duy nhất, tỷ lệ lấy chi tiết thành công `2.084 / 2.085 = 99,95%`).

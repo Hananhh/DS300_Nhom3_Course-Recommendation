@@ -36,7 +36,7 @@ DS300_Nhom3_Course-Recommendation/
 │   └── 03_kaggle_experiments.ipynb        # Thực nghiệm 14 mô hình (Warm, Cold-Start, 4 Ablation, Wilcoxon) trên Kaggle GPU
 ├── src/
 │   ├── utils.py                         # Cố định seed, nạp DatasetBundle, đường cong Ebbinghaus
-│   ├── data/                            # Scripts cào dữ liệu local & kiểm toán EDA
+│   ├── data/                            # Scripts cào dữ liệu Unica local
 │   ├── features/
 │   │   └── text_features.py             # TF-IDF, VN Bi-Encoder, BGE-M3, PhoBERT-Sentiment (Train-only), Semantic KG
 │   ├── models/
