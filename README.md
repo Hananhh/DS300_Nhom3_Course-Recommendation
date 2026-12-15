@@ -31,8 +31,7 @@ DS300_Nhom3_Course-Recommendation/
 │   │   └── dataset_stats.json           # Chỉ số tóm tắt nhanh của bộ dữ liệu sạch
 │   └── README.md                        # Chi tiết schema & thống kê dữ liệu
 ├── notebooks/
-│   ├── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
-│   └── colab_scrapers/                  # Bản notebook scraper chạy trên Colab
+│   └── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
 ├── src/
 │   ├── data/                            # Scripts cào dữ liệu local & kiểm toán EDA
 │   ├── features/                        # TF-IDF & Vietnamese Sentence Embeddings
