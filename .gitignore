@@ -25,6 +25,8 @@ Thumbs.db
 *.onnx
 *.h5
 artifacts/*.npy
+artifacts/*.sig
+kaggle_outputs.zip
 !artifacts/.gitkeep
 
 # Temporary scrape JSON dumps & Chrome artifacts

@@ -31,25 +31,33 @@ DS300_Nhom3_Course-Recommendation/
 │   │   └── dataset_stats.json           # Chỉ số tóm tắt nhanh của bộ dữ liệu sạch
 │   └── README.md                        # Chi tiết schema & thống kê dữ liệu
 ├── notebooks/
-│   └── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
+│   ├── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
+│   └── 02_kaggle_experiments.ipynb      # Thực nghiệm 14 mô hình (Warm, Cold-Start, 4 Ablation, Wilcoxon) trên Kaggle GPU
 ├── src/
+│   ├── utils.py                         # Cố định seed, nạp DatasetBundle, đường cong Ebbinghaus
 │   ├── data/                            # Scripts cào dữ liệu local & kiểm toán EDA
-│   ├── features/                        # TF-IDF & Vietnamese Sentence Embeddings
+│   ├── features/
+│   │   └── text_features.py             # TF-IDF, VN Bi-Encoder, BGE-M3, PhoBERT-Sentiment (Train-only), Semantic KG
 │   ├── models/
-│   │   ├── collaborative/               # User-KNN, Item-KNN, BPR-MF, NCF, LightGCN, Ebbinghaus-CF
-│   │   ├── content_based/               # TF-IDF CBF, Vietnamese Bi-Encoder, BGE-M3 CBF
-│   │   └── graph_based/                 # KGCN-UP & S-KGCN-UP+ trên đồ thị tri thức Unica
-│   └── evaluation/                      # Full-ranking evaluator (HR/Precision/Recall/NDCG/AUC/ILD/Coverage)
+│   │   ├── base.py                      # Giao diện trừu tượng BaseRecommender
+│   │   ├── baselines.py                 # Popularity baseline
+│   │   ├── collaborative/               # User-KNN, Item-KNN, BPR-MF, NCF, LightGCN, Ebbinghaus-Cluster-CF
+│   │   ├── content_based/               # ContentBasedRecommender (TF-IDF, VN Bi-Encoder, BGE-M3)
+│   │   ├── graph_based/                 # KGCN-UP (Bài báo 1) & S-KGCN-UP+ (Cải tiến của nhóm)
+│   │   └── hybrid.py                    # Adaptive-Hybrid & Two-Stage-Hybrid
+│   └── evaluation/
+│       └── metrics.py                   # Full-ranking evaluator (HR/Recall/Precision/NDCG/MRR/AUC/Coverage/ILD/Novelty + Wilcoxon)
 ├── experiments/
 │   ├── configs/                         # Cấu hình thực nghiệm
 │   └── results/                         # Bảng kết quả raw từ thực nghiệm Kaggle
-├── artifacts/                           # Embeddings & precomputed scores từ Kaggle cho Demo
+├── artifacts/                           # Embeddings & checkpoint nhẹ từ Kaggle cho Demo
 ├── app/                                 # Ứng dụng minh họa Streamlit (User-based & Query-based)
 ├── reports/
-│   ├── figures/                         # Biểu đồ EDA & so sánh mô hình (PNG độ phân giải cao)
+│   ├── figures/                         # Biểu đồ EDA & so sánh mô hình (PNG 300 DPI)
 │   ├── tables/                          # Bảng tổng hợp đưa vào báo cáo ACL
 │   └── paper/                           # Báo cáo cuối kỳ định dạng ACL (LaTeX & PDF)
-├── tests/                               # Unit tests cơ bản
+├── tests/
+│   └── test_pipeline.py                 # Kiểm thử độ đo, chống rò rỉ dữ liệu & toàn bộ pipeline mô hình
 ├── requirements.txt
 └── .gitignore
 ```
@@ -69,9 +77,13 @@ pip install -r requirements.txt
 python -u src/data/scrape_listing.py
 python -u src/data/scrape_details_reviews.py --workers 3
 
-# 3. Kiểm toán nhanh dữ liệu raw
-python -u src/data/eda_audit.py
-
-# 4. Chạy lại EDA, tiền xử lý, chia tập & dựng Knowledge Graph
+# 3. Chạy lại EDA, tiền xử lý, chia tập & dựng Knowledge Graph
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_and_preprocessing.ipynb
+
+# 4. Chạy bộ kiểm thử pipeline & mô hình tại máy local
+python tests/test_pipeline.py
+
+# 5. Chạy full thực nghiệm 14 mô hình + 4 Ablation trên Kaggle GPU
+# Upload notebooks/02_kaggle_experiments.ipynb lên Kaggle (bật GPU T4/P100 + Internet ON) -> Run All
+# Tải kaggle_outputs.zip và giải nén vào thư mục gốc của repo
 ```
