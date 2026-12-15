@@ -9,39 +9,54 @@
 ```text
 DS300_Nhom3_Course-Recommendation/
 ├── data/
-│   ├── raw/                     # Dữ liệu thô cào từ Unica (2.085 khóa, 12.075 reviews)
-│   ├── processed/               # Dữ liệu sạch, tập train/val/test, cold-start & KG triples
-│   └── README.md                # Chi tiết schema & thống kê dữ liệu
+│   ├── raw/                             # Dữ liệu thô cào từ 14 danh mục Unica
+│   │   ├── unica_courses.csv            # 2.085 khóa học (giá, giảng viên, rating, URL)
+│   │   ├── unica_courses_detail.csv     # Chi tiết từng khóa (mô tả, mục tiêu, mục lục, số học viên)
+│   │   ├── unica_courses_full.csv       # Bảng gộp listing + detail (đầu vào cho tiền xử lý)
+│   │   └── unica_reviews.csv            # 12.075 đánh giá thô (tên, 1–5 sao, nhận xét, ngày)
+│   ├── processed/                       # Dữ liệu sạch & các tập chia cho thực nghiệm
+│   │   ├── courses_clean.csv            # 2.084 khóa học sạch + 3 cột văn bản (có tách từ pyvi)
+│   │   ├── interactions_clean.csv       # 9.079 tương tác sạch sau khi lọc seeding/bot & tên rác
+│   │   ├── train_main.csv               # Tập train chính (6.934 tương tác) cho Warm & User Cold-Start
+│   │   ├── val_warm.csv                 # Tập validation Warm (518 users >= 3 khóa, khóa kế cuối)
+│   │   ├── test_warm.csv                # Tập test Warm (518 users >= 3 khóa, khóa cuối cùng)
+│   │   ├── test_user_cold.csv           # Tập test User Cold-Start (747 users có 1 khóa train)
+│   │   ├── train_for_item_cold.csv      # Tập train đã ẩn 15% khóa học (6.365 dòng) cho Item Cold-Start
+│   │   ├── test_item_cold.csv           # Tập test Item Cold-Start (179 dòng trên 123 khóa mới)
+│   │   ├── unica_kg_triples.csv         # Đồ thị tri thức Unica (18.756 cạnh, 4.740 nút) cho KGCN-UP
+│   │   ├── cleaning_funnel.csv          # Số liệu qua 4 bước lọc nhiễu
+│   │   ├── split_summary.csv            # Thống kê số dòng/user/khóa của các tập chia
+│   │   └── dataset_stats.json           # Chỉ số tóm tắt nhanh của bộ dữ liệu sạch
+│   └── README.md                        # Chi tiết schema & thống kê dữ liệu
 ├── notebooks/
-│   ├── 01_eda_and_preprocessing.ipynb   # EDA, kiểm toán bot/seeding, chia tập & tạo KG
+│   ├── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
 │   └── colab_scrapers/                  # Bản notebook scraper chạy trên Colab
 ├── src/
-│   ├── data/                    # Scripts cào dữ liệu local & kiểm toán EDA
-│   ├── features/                # TF-IDF & Vietnamese Sentence Embeddings
+│   ├── data/                            # Scripts cào dữ liệu local & kiểm toán EDA
+│   ├── features/                        # TF-IDF & Vietnamese Sentence Embeddings
 │   ├── models/
-│   │   ├── collaborative/       # User-KNN, Item-KNN, BPR-MF, NCF, Ebbinghaus-Cluster-CF
-│   │   ├── content_based/       # TF-IDF CBF, Vietnamese Bi-Encoder CBF
-│   │   └── graph_based/         # KGCN-UP trên đồ thị tri thức Unica
-│   └── evaluation/              # Full-ranking evaluator (Precision/Recall/NDCG/HR/AUC/ILD/Coverage)
+│   │   ├── collaborative/               # User-KNN, Item-KNN, BPR-MF, NCF, LightGCN, Ebbinghaus-CF
+│   │   ├── content_based/               # TF-IDF CBF, Vietnamese Bi-Encoder, BGE-M3 CBF
+│   │   └── graph_based/                 # KGCN-UP & S-KGCN-UP+ trên đồ thị tri thức Unica
+│   └── evaluation/                      # Full-ranking evaluator (HR/Precision/Recall/NDCG/AUC/ILD/Coverage)
 ├── experiments/
-│   ├── configs/                 # Cấu hình thực nghiệm
-│   └── results/                 # Bảng kết quả raw từ thực nghiệm Kaggle
-├── artifacts/                   # Embeddings & precomputed scores từ Kaggle cho Demo
-├── app/                         # Ứng dụng minh họa Streamlit (User-based & Query-based)
+│   ├── configs/                         # Cấu hình thực nghiệm
+│   └── results/                         # Bảng kết quả raw từ thực nghiệm Kaggle
+├── artifacts/                           # Embeddings & precomputed scores từ Kaggle cho Demo
+├── app/                                 # Ứng dụng minh họa Streamlit (User-based & Query-based)
 ├── reports/
-│   ├── figures/                 # Biểu đồ EDA & so sánh mô hình (PNG độ phân giải cao)
-│   ├── tables/                  # Bảng tổng hợp đưa vào báo cáo ACL
-│   └── paper/                   # Báo cáo cuối kỳ định dạng ACL (LaTeX & PDF)
-├── tests/                       # Unit tests cơ bản
+│   ├── figures/                         # Biểu đồ EDA & so sánh mô hình (PNG độ phân giải cao)
+│   ├── tables/                          # Bảng tổng hợp đưa vào báo cáo ACL
+│   └── paper/                           # Báo cáo cuối kỳ định dạng ACL (LaTeX & PDF)
+├── tests/                               # Unit tests cơ bản
 ├── requirements.txt
 └── .gitignore
 ```
 
-## Tóm tắt Bộ dữ liệu Hiện tại
-- **Khóa học sạch:** `2.084` khóa phủ **14 danh mục**, **970 giảng viên**, `0%` thiếu mô tả & mục lục chương.
-- **Tương tác sạch:** `9.079` tương tác trên `5.940` người dùng (`1.329` user $\ge 2$ khóa, `540` user $\ge 3$ khóa), độ thưa `99.93%`.
-- **Kịch bản đánh giá:** Warm Temporal Leave-One-Out (`518` val / `518` test), User Cold-Start (`747` test), Item Cold-Start (`179` test trên `123` khóa mới).
-- **Đồ thị tri thức Unica:** `18.756` triples, `4.200` entities (5 loại quan hệ).
+## Tóm tắt Bộ dữ liệu
+- **Khóa học sạch:** `2.084` khóa (14 danh mục, 970 giảng viên), đã lọc emoji/URL và tách từ tiếng Việt bằng `pyvi`.
+- **Tương tác sạch:** `9.079` tương tác trên `5.940` người dùng (`1.329` user $\ge 2$ khóa, `540` user $\ge 3$ khóa), độ thưa `99,93%`.
+- **Đồ thị tri thức:** `18.756` bộ ba, `4.740` thực thể (5 loại quan hệ).
 
 ## Hướng dẫn nhanh
 
