@@ -55,7 +55,7 @@ DS300_Nhom3_Course-Recommendation/
 │   └── results/                         # Bảng kết quả raw từ thực nghiệm Kaggle
 ├── artifacts/                           # Embeddings & checkpoint nhẹ từ Kaggle cho Demo
 ├── app/
-│   └── streamlit_app.py                 # Ứng dụng minh họa Streamlit 4 tab (User, Query, Arena, Dashboard)
+│   └── streamlit_app.py                 # Ứng dụng minh họa Streamlit 3 tab (Cá nhân hóa, Tìm kiếm, So sánh mô hình)
 ├── reports/
 │   ├── figures/                         # Biểu đồ EDA & so sánh mô hình (PNG 300 DPI)
 │   ├── tables/                          # Bảng tổng hợp đưa vào báo cáo ACL
@@ -94,6 +94,6 @@ python tests/test_pipeline.py
 # Upload notebooks/03_kaggle_experiments.ipynb lên Kaggle (bật GPU T4/P100 + Internet ON) -> Run All
 # Tải kaggle_outputs.zip và giải nén vào thư mục gốc của repo
 
-# 7. Khởi chạy ứng dụng minh họa Streamlit (4 tab)
+# 7. Khởi chạy ứng dụng minh họa Streamlit (3 tab)
 streamlit run app/streamlit_app.py
 ```
