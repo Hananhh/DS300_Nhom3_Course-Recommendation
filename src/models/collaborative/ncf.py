@@ -47,6 +47,7 @@ class NCFRecommender(BaseRecommender):
         self.device = device
         self.model_ = None
         self.dev_ = None
+        self.best_epoch_: int = epochs
 
     def _build_net(self):
         import torch
@@ -91,7 +92,9 @@ class NCFRecommender(BaseRecommender):
         import torch.nn.functional as F
         from src.evaluation.metrics import evaluate_score_matrix
 
-        self.dev_ = torch.device("cuda" if (self.device == "auto" and torch.cuda.is_available()) else "cpu")
+        self.dev_ = torch.device(
+            "cuda" if (self.device == "auto" and torch.cuda.is_available()) else ("cpu" if self.device == "auto" else self.device)
+        )
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
 
@@ -142,6 +145,7 @@ class NCFRecommender(BaseRecommender):
                 )
                 if m_val["NDCG@10"] > best_ndcg + 1e-5:
                     best_ndcg = m_val["NDCG@10"]
+                    self.best_epoch_ = epoch
                     best_weights = copy.deepcopy(self.model_.state_dict())
                     no_imp = 0
                 else:

@@ -31,8 +31,9 @@ DS300_Nhom3_Course-Recommendation/
 │   │   └── dataset_stats.json           # Chỉ số tóm tắt nhanh của bộ dữ liệu sạch
 │   └── README.md                        # Chi tiết schema & thống kê dữ liệu
 ├── notebooks/
-│   ├── 01_eda_and_preprocessing.ipynb   # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
-│   └── 02_kaggle_experiments.ipynb      # Thực nghiệm 14 mô hình (Warm, Cold-Start, 4 Ablation, Wilcoxon) trên Kaggle GPU
+│   ├── 01_eda_and_preprocessing.ipynb     # EDA, lọc seeding/bot, tách từ pyvi, chia tập & tạo KG
+│   ├── 02_design_decisions_and_tuning.ipynb # Phân tích trực quan căn cứ kế thừa 2 bài báo & tune val_warm
+│   └── 03_kaggle_experiments.ipynb        # Thực nghiệm 14 mô hình (Warm, Cold-Start, 4 Ablation, Wilcoxon) trên Kaggle GPU
 ├── src/
 │   ├── utils.py                         # Cố định seed, nạp DatasetBundle, đường cong Ebbinghaus
 │   ├── data/                            # Scripts cào dữ liệu local & kiểm toán EDA
@@ -80,10 +81,13 @@ python -u src/data/scrape_details_reviews.py --workers 3
 # 3. Chạy lại EDA, tiền xử lý, chia tập & dựng Knowledge Graph
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_and_preprocessing.ipynb
 
-# 4. Chạy bộ kiểm thử pipeline & mô hình tại máy local
+# 4. Chạy phân tích trực quan quyết định thiết kế & tune siêu tham số CPU trên val_warm
+python -m jupyter nbconvert --to notebook --execute --inplace notebooks/02_design_decisions_and_tuning.ipynb
+
+# 5. Chạy bộ kiểm thử pipeline & mô hình tại máy local
 python tests/test_pipeline.py
 
-# 5. Chạy full thực nghiệm 14 mô hình + 4 Ablation trên Kaggle GPU
-# Upload notebooks/02_kaggle_experiments.ipynb lên Kaggle (bật GPU T4/P100 + Internet ON) -> Run All
+# 6. Chạy full thực nghiệm 14 mô hình + 4 Ablation trên Kaggle GPU
+# Upload notebooks/03_kaggle_experiments.ipynb lên Kaggle (bật GPU T4/P100 + Internet ON) -> Run All
 # Tải kaggle_outputs.zip và giải nén vào thư mục gốc của repo
 ```

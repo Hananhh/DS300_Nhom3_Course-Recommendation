@@ -1,13 +1,20 @@
-"""KGCN-UP (Scientific Reports Q1, 08/2025) và phiên bản cải tiến S-KGCN-UP+.
+"""KGCN-UP đầy đủ (Hua, Yang & Ji, Scientific Reports Q1, 08/2025) và phiên bản cải tiến S-KGCN-UP+.
 
-- KGCNUPRecommender (Bài báo 1):
-    * Lan truyền đa bước (H = 1..3 hops) trên Đồ thị Tri thức Khóa học.
-    * Chú ý theo sở thích người học trên từng quan hệ KG: pi_r^u = softmax(u^T * r).
-    * Lấy mẫu láng giềng kích thước cố định (n_neighbors) với mặt nạ tránh nhiễu nút cô lập.
-- SemanticKGCNUPRecommender (S-KGCN-UP+ - Đề xuất cải tiến của nhóm):
-    1. Khởi tạo ngữ nghĩa BGE-M3 qua tầng chiếu tuyến tính + phần dư ID cho nút khóa học (giải quyết Item Cold-Start).
-    2. Mở rộng đồ thị bằng cạnh ngữ nghĩa (similar_to) kết nối khóa học mới vào KG.
-    3. Trọng số hóa hàm mất mát bằng đường cong lãng quên Ebbinghaus và cảm xúc review PhoBERT (chỉ trên Train).
+Kiến trúc bám sát bài báo gốc (Fig. 3, Eqs. 1-21):
+1. Module 1 – User Preference Propagation (Eqs. 1-11):
+   Lan truyền sở thích người học từ các khóa đã học (epsilon_u^0) dọc theo các bộ ba KG được nhóm theo quan hệ (S_r^l),
+   tính trọng số chú ý đường dẫn zeta(t, r) = softmax(MLP(e_t || e_r)) và gộp thành vector đại diện người học e^u.
+   (Bật/tắt qua `use_user_prop` để tái lập chính Ablation KGCN-UP1 trong Fig. 5 của bài báo).
+2. Module 2 – Item Neighbor Enhancement (Eqs. 12-16):
+   Lan truyền đa bước (H = 1..3 hops) trên lân cận KG của khóa học ứng viên với chú ý sở thích quan hệ w_{r_i}^u = e^u · R_i
+   và hàm gộp cộng (sum aggregator).
+3. Hàm mất mát kết hợp (Eqs. 18-21):
+   L = L_CF + lambda_kge * L_KG + lambda_reg * L_reg (ràng buộc KGE bảo toàn cấu trúc đồ thị tri thức).
+
+Cải tiến của nhóm trong S-KGCN-UP+:
+- Khởi tạo/chiếu ngữ nghĩa BGE-M3 cho nút khóa học (tăng sức mạnh cho CẢ Module 1 lẫn Module 2 trên dữ liệu siêu thưa).
+- Mở rộng đồ thị bằng cạnh ngữ nghĩa (similar_to) ở ngưỡng phân vị P99.83.
+- Trọng số hóa mẫu dương bằng đường cong lãng quên Ebbinghaus và cảm xúc review PhoBERT (chỉ trên Train).
 """
 from __future__ import annotations
 
@@ -21,7 +28,7 @@ from src.utils import ebbinghaus_decay
 
 
 class KGCNUPRecommender(BaseRecommender):
-    """Tái lập chuẩn mô hình KGCN-UP (Knowledge Graph Convolutional Networks with User Preferences)."""
+    """Tái lập đầy đủ KGCN-UP (Scientific Reports 2025): Module 1 (User Prop) + Module 2 (Item GCN) + KGE Loss."""
 
     name = "KGCN-UP"
 
@@ -30,9 +37,13 @@ class KGCNUPRecommender(BaseRecommender):
         kg_df: pd.DataFrame,
         item2idx: Dict[str, int],
         n_users: int,
-        emb_dim: int = 64,
+        emb_dim: int = 32,
         n_hops: int = 2,
         n_neighbors: int = 8,
+        user_triple_size: int = 32,
+        max_user_seeds: int = 8,
+        use_user_prop: bool = True,
+        lambda_kge: float = 1e-2,
         neg_ratio: int = 4,
         lr: float = 2e-3,
         weight_decay: float = 1e-4,
@@ -53,6 +64,10 @@ class KGCNUPRecommender(BaseRecommender):
         self.emb_dim = emb_dim
         self.n_hops = n_hops
         self.n_neighbors = n_neighbors
+        self.user_triple_size = user_triple_size
+        self.max_user_seeds = max_user_seeds
+        self.use_user_prop = use_user_prop
+        self.lambda_kge = lambda_kge
         self.neg_ratio = neg_ratio
         self.lr = lr
         self.weight_decay = weight_decay
@@ -68,12 +83,21 @@ class KGCNUPRecommender(BaseRecommender):
         self.adj_entity_: Optional[np.ndarray] = None
         self.adj_relation_: Optional[np.ndarray] = None
         self.adj_mask_: Optional[np.ndarray] = None
+        self.kg_triples_arr_: Optional[np.ndarray] = None
+
+        # Bảng phục vụ Module 1 (User Preference Propagation, xây từ train_df)
+        self.user_seed_items_: Optional[np.ndarray] = None
+        self.user_seed_mask_: Optional[np.ndarray] = None
+        self.user_prop_tails_: Optional[np.ndarray] = None
+        self.user_prop_rels_: Optional[np.ndarray] = None
+        self.user_prop_mask_: Optional[np.ndarray] = None
+
         self.model_ = None
         self.device_ = None
+        self.best_epoch_: int = epochs
 
-    def _build_kg_structures(self) -> None:
-        """Xây bảng láng giềng cố định (adj_entity, adj_relation, adj_mask) cho toàn bộ KG."""
-        # Bảo đảm 0..n_items-1 khớp tuyệt đối với chỉ số khóa học item2idx
+    def _build_kg_structures(self) -> Dict[int, List[Tuple[int, int]]]:
+        """Xây bảng láng giềng cố định (adj_entity, adj_relation, adj_mask) và danh sách bộ ba KGE."""
         entity2idx: Dict[str, int] = dict(self.item2idx)
         rel2idx: Dict[str, int] = {}
 
@@ -88,14 +112,15 @@ class KGCNUPRecommender(BaseRecommender):
             return rel2idx[r]
 
         adj_dict: Dict[int, List[Tuple[int, int]]] = {}
+        triples_list: List[Tuple[int, int, int]] = []
         for h_raw, r_raw, t_raw in self.kg_df[["head", "relation", "tail"]].itertuples(index=False):
             h = get_ent(str(h_raw))
             t = get_ent(str(t_raw))
             r_str = str(r_raw)
             r_fwd = get_rel(r_str)
             adj_dict.setdefault(h, []).append((t, r_fwd))
+            triples_list.append((h, r_fwd, t))
 
-            # Cạnh ngược giúp đường đi 2-hop course -> entity -> course hoạt động đúng
             r_rev_str = r_str if r_str == "similar_to" else f"rev_{r_str}"
             r_rev = get_rel(r_rev_str)
             adj_dict.setdefault(t, []).append((h, r_rev))
@@ -117,7 +142,6 @@ class KGCNUPRecommender(BaseRecommender):
                 adj_mask[e, :] = False
                 continue
 
-            # Khử trùng lặp cạnh trước khi lấy mẫu
             unique_nbrs = list(dict.fromkeys(nbrs))
             m = len(unique_nbrs)
             if m >= self.n_neighbors:
@@ -131,7 +155,6 @@ class KGCNUPRecommender(BaseRecommender):
                     adj_entity[e, k_i] = nb_e
                     adj_relation[e, k_i] = nb_r
                     adj_mask[e, k_i] = True
-                # Các ô còn lại giữ mask=False để softmax bỏ qua hoàn toàn
                 adj_entity[e, m:] = e
                 adj_relation[e, m:] = 0
 
@@ -140,9 +163,84 @@ class KGCNUPRecommender(BaseRecommender):
         self.adj_entity_ = adj_entity
         self.adj_relation_ = adj_relation
         self.adj_mask_ = adj_mask
+        self.kg_triples_arr_ = (
+            np.asarray(triples_list, dtype=np.int64) if triples_list else np.zeros((0, 3), dtype=np.int64)
+        )
+        return adj_dict
+
+    def _build_user_propagation_sets(
+        self, train_df: pd.DataFrame, adj_dict: Dict[int, List[Tuple[int, int]]]
+    ) -> None:
+        """Xây tập hạt giống epsilon_u^0 và tập bộ ba lan truyền nhóm theo quan hệ S_r^1 cho từng user (Eqs. 1-5)."""
+        rng = np.random.default_rng(self.seed + 17)
+        # Ưu tiên giữ các khóa gần nhất nếu user có nhiều hơn max_user_seeds khóa
+        if "review_dt" in train_df.columns:
+            df_sorted = train_df.sort_values("review_dt", ascending=False)
+        else:
+            df_sorted = train_df
+
+        user_items: Dict[int, List[int]] = {}
+        for u, i in zip(df_sorted["u_idx"].to_numpy(dtype=np.int64), df_sorted["i_idx"].to_numpy(dtype=np.int64)):
+            lst = user_items.setdefault(int(u), [])
+            if int(i) not in lst:
+                lst.append(int(i))
+
+        seed_items = np.zeros((self.n_users, self.max_user_seeds), dtype=np.int64)
+        seed_mask = np.zeros((self.n_users, self.max_user_seeds), dtype=bool)
+        prop_tails = np.zeros((self.n_users, self.user_triple_size), dtype=np.int64)
+        prop_rels = np.zeros((self.n_users, self.user_triple_size), dtype=np.int64)
+        prop_mask = np.zeros((self.n_users, self.user_triple_size), dtype=bool)
+
+        for u, items in user_items.items():
+            if not (0 <= u < self.n_users):
+                continue
+            chosen_seeds = items[: self.max_user_seeds]
+            seed_items[u, : len(chosen_seeds)] = chosen_seeds
+            seed_mask[u, : len(chosen_seeds)] = True
+
+            # Nhóm các bộ ba 1-hop theo từng loại quan hệ (Path Grouping, Eqs. 4-5) để không bị 1 quan hệ lấn át
+            by_rel: Dict[int, List[int]] = {}
+            for c_idx in chosen_seeds:
+                for t_idx, r_idx in adj_dict.get(c_idx, []):
+                    by_rel.setdefault(r_idx, []).append(t_idx)
+
+            if not by_rel:
+                continue
+
+            # Lấy vòng tròn cân bằng giữa các loại quan hệ tới đủ user_triple_size
+            rel_keys = sorted(by_rel.keys())
+            for r in rel_keys:
+                uniq_t = list(dict.fromkeys(by_rel[r]))
+                rng.shuffle(uniq_t)
+                by_rel[r] = uniq_t
+
+            collected: List[Tuple[int, int]] = []
+            ptr = {r: 0 for r in rel_keys}
+            while len(collected) < self.user_triple_size:
+                progressed = False
+                for r in rel_keys:
+                    if ptr[r] < len(by_rel[r]):
+                        collected.append((by_rel[r][ptr[r]], r))
+                        ptr[r] += 1
+                        progressed = True
+                        if len(collected) >= self.user_triple_size:
+                            break
+                if not progressed:
+                    break
+
+            for idx, (t_e, r_e) in enumerate(collected):
+                prop_tails[u, idx] = t_e
+                prop_rels[u, idx] = r_e
+                prop_mask[u, idx] = True
+
+        self.user_seed_items_ = seed_items
+        self.user_seed_mask_ = seed_mask
+        self.user_prop_tails_ = prop_tails
+        self.user_prop_rels_ = prop_rels
+        self.user_prop_mask_ = prop_mask
 
     def _build_torch_module(self, n_entities: int, n_relations: int):
-        """Khởi tạo mạng PyTorch KGCN-UP cốt lõi."""
+        """Khởi tạo mạng PyTorch KGCN-UP (Module 1 + Module 2 + KGE)."""
         import torch
         import torch.nn as nn
         import torch.nn.functional as F
@@ -150,9 +248,17 @@ class KGCNUPRecommender(BaseRecommender):
         adj_e = torch.as_tensor(self.adj_entity_, dtype=torch.long)
         adj_r = torch.as_tensor(self.adj_relation_, dtype=torch.long)
         adj_m = torch.as_tensor(self.adj_mask_, dtype=torch.bool)
+
+        u_seeds = torch.as_tensor(self.user_seed_items_, dtype=torch.long)
+        u_smask = torch.as_tensor(self.user_seed_mask_, dtype=torch.bool)
+        u_ptails = torch.as_tensor(self.user_prop_tails_, dtype=torch.long)
+        u_prels = torch.as_tensor(self.user_prop_rels_, dtype=torch.long)
+        u_pmask = torch.as_tensor(self.user_prop_mask_, dtype=torch.bool)
+
         n_hops = self.n_hops
         n_neighbors = self.n_neighbors
         n_items = self.n_items
+        use_user_prop = self.use_user_prop
 
         class _KGCNUPNet(nn.Module):
             def __init__(self, n_u: int, n_e: int, n_r: int, dim: int):
@@ -162,6 +268,7 @@ class KGCNUPRecommender(BaseRecommender):
                 self.dim = dim
                 self.n_hops = n_hops
                 self.n_neighbors = n_neighbors
+                self.use_user_prop = use_user_prop
 
                 self.u_emb = nn.Embedding(n_u, dim)
                 self.e_emb = nn.Embedding(n_e, dim)
@@ -170,20 +277,78 @@ class KGCNUPRecommender(BaseRecommender):
                 nn.init.xavier_uniform_(self.e_emb.weight)
                 nn.init.xavier_uniform_(self.r_emb.weight)
 
+                # Module 1 (Eqs. 8-11): chú ý đường dẫn quan hệ zeta(o_n, r_n) = ReLU(W2(ReLU(W1(t||r))))
+                self.path_attn = nn.Sequential(
+                    nn.Linear(dim * 2, dim),
+                    nn.ReLU(),
+                    nn.Linear(dim, 1),
+                )
+                self.user_fuse = nn.Sequential(
+                    nn.Linear(dim * 2, dim),
+                    nn.LayerNorm(dim),
+                )
+
+                # Module 2 (Eqs. 15-16): tích chập lân cận khóa học đa bước
                 self.agg_layers = nn.ModuleList([nn.Linear(dim, dim) for _ in range(n_hops)])
+
                 self.register_buffer("adj_entity", adj_e)
                 self.register_buffer("adj_relation", adj_r)
                 self.register_buffer("adj_mask", adj_m)
+                self.register_buffer("user_seed_items", u_seeds)
+                self.register_buffer("user_seed_mask", u_smask)
+                self.register_buffer("user_prop_tails", u_ptails)
+                self.register_buffer("user_prop_rels", u_prels)
+                self.register_buffer("user_prop_mask", u_pmask)
 
             def get_base_entity_emb(self, entity_ids: Optional[torch.Tensor] = None) -> torch.Tensor:
                 if entity_ids is None:
                     return self.e_emb.weight
                 return self.e_emb(entity_ids)
 
+            def compute_user_repr(self, u_idx: torch.Tensor) -> torch.Tensor:
+                """Tính vector đại diện user e^u: nếu use_user_prop=True thì lan truyền qua KG (Eqs. 1-11)."""
+                if not self.use_user_prop:
+                    return self.u_emb(u_idx)
+
+                # 0-hop: trung bình các khóa hạt giống epsilon_u^0 đã học
+                seeds = self.user_seed_items[u_idx]  # (B, M)
+                smask = self.user_seed_mask[u_idx]  # (B, M)
+                seed_vecs = self.get_base_entity_emb(seeds)  # (B, M, D)
+                s_weights = smask.float().unsqueeze(-1)
+                seed_mean = (seed_vecs * s_weights).sum(dim=1) / s_weights.sum(dim=1).clamp(min=1.0)
+
+                # 1-hop: lan truyền các bộ ba nhóm theo quan hệ với chú ý zeta(t, r) (Eqs. 8-11)
+                tails = self.user_prop_tails[u_idx]  # (B, S)
+                rels = self.user_prop_rels[u_idx]  # (B, S)
+                pmask = self.user_prop_mask[u_idx]  # (B, S)
+
+                t_vecs = self.get_base_entity_emb(tails)  # (B, S, D)
+                r_vecs = self.r_emb(rels)  # (B, S, D)
+                attn_in = torch.cat([t_vecs, r_vecs], dim=-1)  # (B, S, 2D)
+                attn_logits = F.relu(self.path_attn(attn_in)).squeeze(-1)  # (B, S)
+                attn_logits = attn_logits.masked_fill(~pmask, -1e9)
+                attn_w = torch.softmax(attn_logits, dim=-1) * pmask.float()
+                prop_vec = (attn_w.unsqueeze(-1) * t_vecs).sum(dim=1)  # (B, D)
+
+                kg_u = self.user_fuse(torch.cat([seed_mean, prop_vec], dim=-1))
+                # Kết hợp phần dư ID nhỏ (hoặc hoàn toàn KG nếu user không có lịch sử)
+                has_hist = smask.any(dim=1, keepdim=True).float()
+                return has_hist * (kg_u + 0.1 * self.u_emb(u_idx)) + (1.0 - has_hist) * self.u_emb(u_idx)
+
+            def kge_loss(self, h_idx: torch.Tensor, r_idx: torch.Tensor, t_pos: torch.Tensor, t_neg: torch.Tensor) -> torch.Tensor:
+                """Ràng buộc KGE (Eq. 19) dạng DistMult giữa bộ ba thật và bộ ba nhiễu."""
+                h_v = self.get_base_entity_emb(h_idx)
+                r_v = self.r_emb(r_idx)
+                tp_v = self.get_base_entity_emb(t_pos)
+                tn_v = self.get_base_entity_emb(t_neg)
+                pos_s = (h_v * r_v * tp_v).sum(dim=-1)
+                neg_s = (h_v * r_v * tn_v).sum(dim=-1)
+                return -F.logsigmoid(pos_s - neg_s).mean()
+
             def forward_pairs(self, u_idx: torch.Tensor, i_idx: torch.Tensor) -> torch.Tensor:
                 """Lan truyền theo cây receptive-field cho mini-batch cặp (user, item)."""
                 bsz = u_idx.shape[0]
-                u_vec = self.u_emb(u_idx)  # (B, D)
+                u_vec = self.compute_user_repr(u_idx)  # (B, D)
                 u_rel_logits = u_vec @ self.r_emb.weight.T  # (B, R)
 
                 entities = [i_idx.unsqueeze(1)]
@@ -202,7 +367,7 @@ class KGCNUPRecommender(BaseRecommender):
                     next_levels: List[torch.Tensor] = []
                     is_last = step == self.n_hops - 1
                     for lvl in range(self.n_hops - step):
-                        self_v = h_levels[lvl]  # (B, M, D)
+                        self_v = h_levels[lvl]
                         m_nodes = self_v.shape[1]
                         nbr_v = h_levels[lvl + 1].reshape(bsz, m_nodes, self.n_neighbors, self.dim)
                         rel_ids = relations[lvl].reshape(bsz, m_nodes, self.n_neighbors)
@@ -223,13 +388,13 @@ class KGCNUPRecommender(BaseRecommender):
             def score_user_chunk(self, u_chunk: torch.Tensor) -> torch.Tensor:
                 """Lan truyền đồng bộ toàn đồ thị cho một nhóm user (tương đương toán học 100% với forward_pairs)."""
                 bsz = u_chunk.shape[0]
-                u_vec = self.u_emb(u_chunk)  # (B, D)
+                u_vec = self.compute_user_repr(u_chunk)  # (B, D)
                 u_rel_logits = u_vec @ self.r_emb.weight.T  # (B, R)
 
                 logits = u_rel_logits[:, self.adj_relation]  # (B, E, K)
                 mask = self.adj_mask.unsqueeze(0)
                 logits = logits.masked_fill(~mask, -1e9)
-                attn = torch.softmax(logits, dim=-1) * mask.float()  # (B, E, K)
+                attn = torch.softmax(logits, dim=-1) * mask.float()
 
                 base_h = self.get_base_entity_emb(None)  # (E, D)
                 h = None
@@ -249,13 +414,12 @@ class KGCNUPRecommender(BaseRecommender):
                     h = torch.tanh(h) if step == self.n_hops - 1 else F.relu(h)
 
                 assert h is not None
-                item_vecs = h[:, : self.n_items, :]  # (B, n_items, D)
+                item_vecs = h[:, : self.n_items, :]
                 return (item_vecs * u_vec.unsqueeze(1)).sum(dim=-1)
 
         return _KGCNUPNet(self.n_users, n_entities, n_relations, self.emb_dim)
 
     def _compute_positive_weights(self, train_df: pd.DataFrame) -> np.ndarray:
-        """Trọng số mẫu dương (mặc định đều = 1.0 ở KGCN-UP gốc; lớp con S-KGCN-UP+ sẽ ghi đè)."""
         return np.ones(len(train_df), dtype=np.float32)
 
     def fit(
@@ -269,7 +433,9 @@ class KGCNUPRecommender(BaseRecommender):
         import torch.nn.functional as F
         from src.evaluation.metrics import evaluate_score_matrix
 
-        self._build_kg_structures()
+        adj_dict = self._build_kg_structures()
+        self._build_user_propagation_sets(train_df, adj_dict)
+
         dev = torch.device(
             "cuda" if (self.device == "auto" and torch.cuda.is_available()) else ("cpu" if self.device == "auto" else self.device)
         )
@@ -277,7 +443,8 @@ class KGCNUPRecommender(BaseRecommender):
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
 
-        model = self._build_torch_module(len(self.entity2idx_), len(self.rel2idx_)).to(dev)
+        n_entities = len(self.entity2idx_)
+        model = self._build_torch_module(n_entities, len(self.rel2idx_)).to(dev)
         opt = torch.optim.Adam(model.parameters(), lr=self.lr, weight_decay=self.weight_decay)
         self.model_ = model
 
@@ -291,9 +458,13 @@ class KGCNUPRecommender(BaseRecommender):
         for u, i in zip(u_pos, i_pos):
             user_pos_sets.setdefault(int(u), set()).add(int(i))
 
+        kg_arr = self.kg_triples_arr_
+        has_kge = self.lambda_kge > 0.0 and kg_arr is not None and len(kg_arr) > 0
+
         val_users = sorted(val_gt.keys()) if val_gt else []
         best_ndcg = -1.0
         best_state = None
+        self.best_epoch_ = self.epochs
         no_imp = 0
         n_pos = len(u_pos)
 
@@ -322,6 +493,16 @@ class KGCNUPRecommender(BaseRecommender):
                 loss = F.binary_cross_entropy_with_logits(
                     logits, y_t[s : s + self.batch_size], weight=w_t[s : s + self.batch_size]
                 )
+                if has_kge:
+                    assert kg_arr is not None
+                    k_idx = rng.integers(0, len(kg_arr), size=min(self.batch_size, len(kg_arr)))
+                    tri_b = kg_arr[k_idx]
+                    h_b = torch.as_tensor(tri_b[:, 0], dtype=torch.long, device=dev)
+                    r_b = torch.as_tensor(tri_b[:, 1], dtype=torch.long, device=dev)
+                    tp_b = torch.as_tensor(tri_b[:, 2], dtype=torch.long, device=dev)
+                    tn_b = torch.as_tensor(rng.integers(0, n_entities, size=len(tri_b)), dtype=torch.long, device=dev)
+                    loss = loss + self.lambda_kge * model.kge_loss(h_b, r_b, tp_b, tn_b)
+
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
@@ -333,6 +514,7 @@ class KGCNUPRecommender(BaseRecommender):
                 )
                 if m_val["NDCG@10"] > best_ndcg + 1e-5:
                     best_ndcg = m_val["NDCG@10"]
+                    self.best_epoch_ = epoch
                     best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
                     no_imp = 0
                 else:
@@ -362,7 +544,7 @@ class KGCNUPRecommender(BaseRecommender):
 
 
 class SemanticKGCNUPRecommender(KGCNUPRecommender):
-    """S-KGCN-UP+: Cải tiến KGCN-UP bằng ngữ nghĩa BGE-M3, cạnh ngữ nghĩa KG, Ebbinghaus và Sentiment."""
+    """S-KGCN-UP+: Cải tiến KGCN-UP đầy đủ bằng BGE-M3 ngữ nghĩa, Semantic KG, Ebbinghaus và Sentiment."""
 
     name = "S-KGCN-UP+"
 
@@ -375,12 +557,15 @@ class SemanticKGCNUPRecommender(KGCNUPRecommender):
         use_semantic_init: bool = True,
         use_ebbinghaus_loss: bool = True,
         use_sentiment_loss: bool = True,
+        use_user_prop: bool = True,
         id_dropout: float = 0.25,
         ebbinghaus_c: float = 1.25,
         ebbinghaus_k: float = 1.84,
-        emb_dim: int = 64,
+        emb_dim: int = 32,
         n_hops: int = 2,
         n_neighbors: int = 8,
+        user_triple_size: int = 32,
+        lambda_kge: float = 1e-2,
         neg_ratio: int = 4,
         lr: float = 2e-3,
         weight_decay: float = 1e-4,
@@ -399,6 +584,9 @@ class SemanticKGCNUPRecommender(KGCNUPRecommender):
             emb_dim=emb_dim,
             n_hops=n_hops,
             n_neighbors=n_neighbors,
+            user_triple_size=user_triple_size,
+            use_user_prop=use_user_prop,
+            lambda_kge=lambda_kge,
             neg_ratio=neg_ratio,
             lr=lr,
             weight_decay=weight_decay,
@@ -442,7 +630,6 @@ class SemanticKGCNUPRecommender(KGCNUPRecommender):
         sem_dim = sem_np.shape[1]
         id_dropout = self.id_dropout
 
-        # Nút khóa học dùng phần dư ID nhỏ + biểu diễn chiếu từ BGE-M3 để tổng quát hóa sang khóa học mới (Cold-Start)
         with torch.no_grad():
             base_net.e_emb.weight[: self.n_items].mul_(0.15)
 

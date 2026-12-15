@@ -42,6 +42,7 @@ class LightGCNRecommender(BaseRecommender):
         self.device = device
         self.final_u_emb_: Optional[np.ndarray] = None
         self.final_i_emb_: Optional[np.ndarray] = None
+        self.best_epoch_: int = epochs
 
     def _build_norm_adj(self, u_pos: np.ndarray, i_pos: np.ndarray):
         import torch
@@ -74,7 +75,9 @@ class LightGCNRecommender(BaseRecommender):
         import torch.nn.functional as F
         from src.evaluation.metrics import evaluate_score_matrix
 
-        dev = torch.device("cuda" if (self.device == "auto" and torch.cuda.is_available()) else "cpu")
+        dev = torch.device(
+            "cuda" if (self.device == "auto" and torch.cuda.is_available()) else ("cpu" if self.device == "auto" else self.device)
+        )
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
 
@@ -150,6 +153,7 @@ class LightGCNRecommender(BaseRecommender):
                 )
                 if m_val["NDCG@10"] > best_ndcg + 1e-5:
                     best_ndcg = m_val["NDCG@10"]
+                    self.best_epoch_ = epoch
                     best_state = (self.final_u_emb_.copy(), self.final_i_emb_.copy())
                     no_imp = 0
                 else:

@@ -23,6 +23,7 @@ def evaluate_score_matrix(
     item_embeddings: Optional[np.ndarray] = None,
     item_novelty: Optional[np.ndarray] = None,
     primary_k: int = 10,
+    tie_seed: int = 42,
 ) -> Tuple[Dict[str, float], Dict[int, float]]:
     """Đánh giá Full-Ranking trên toàn bộ không gian khóa học.
 
@@ -82,9 +83,11 @@ def evaluate_score_matrix(
             eq_cmp = (pos_scores[:, None] == neg_scores[None, :]).astype(np.float64) * 0.5
             aucs.append(float((gt_cmp + eq_cmp).mean()))
 
-        # Lấy Top-max_k (phá hòa ổn định theo thứ tự chỉ số khi điểm bằng nhau)
-        top_k_idx = np.argpartition(-scores, min(max_k, n_items - 1))[:max_k]
-        top_k_idx = top_k_idx[np.argsort(-scores[top_k_idx], kind="mergesort")]
+        # Lấy Top-max_k: phá hòa công bằng bằng khóa ngẫu nhiên cố định theo user (tránh thiên lệch theo chỉ số i_idx)
+        u_rng = np.random.default_rng(tie_seed + int(u))
+        tie_key = u_rng.random(n_items)
+        order = np.lexsort((tie_key, -scores))
+        top_k_idx = order[: min(max_k, n_items)]
 
         hits_bin = np.array([1.0 if int(i) in gt_items else 0.0 for i in top_k_idx], dtype=np.float64)
 

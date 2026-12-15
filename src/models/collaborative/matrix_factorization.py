@@ -40,6 +40,7 @@ class BPRMFRecommender(BaseRecommender):
         self.user_emb_: Optional[np.ndarray] = None
         self.item_emb_: Optional[np.ndarray] = None
         self.item_bias_: Optional[np.ndarray] = None
+        self.best_epoch_: int = epochs
 
     def fit(
         self,
@@ -53,7 +54,9 @@ class BPRMFRecommender(BaseRecommender):
         import torch.nn.functional as F
         from src.evaluation.metrics import evaluate_score_matrix
 
-        dev = torch.device("cuda" if (self.device == "auto" and torch.cuda.is_available()) else "cpu")
+        dev = torch.device(
+            "cuda" if (self.device == "auto" and torch.cuda.is_available()) else ("cpu" if self.device == "auto" else self.device)
+        )
         torch.manual_seed(self.seed)
         rng = np.random.default_rng(self.seed)
 
@@ -124,6 +127,7 @@ class BPRMFRecommender(BaseRecommender):
                 )
                 if m_val["NDCG@10"] > best_ndcg + 1e-5:
                     best_ndcg = m_val["NDCG@10"]
+                    self.best_epoch_ = epoch
                     best_state = (self.user_emb_.copy(), self.item_emb_.copy(), self.item_bias_.copy())
                     no_imp = 0
                 else:

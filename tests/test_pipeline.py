@@ -139,8 +139,16 @@ def test_real_dataset_and_cpu_models() -> None:
         bundle.courses, bundle.n_users, bundle.n_items, n_clusters=8, k_neighbors=15
     ).fit(train_m)
     cbf = ContentBasedRecommender(tfidf_mat, bundle.n_users, name="TF-IDF-CBF", use_ebbinghaus=True).fit(train_m)
-    hyb_a = AdaptiveHybridRecommender(iknn, cbf, bundle.n_users, alpha_max=0.6, lam=3.0).fit(train_m)
+    hyb_a = AdaptiveHybridRecommender(
+        iknn, cbf, bundle.n_users, bundle.n_items, alpha_max=0.6, lam_u=3.0, lam_i=1.0
+    ).fit(train_m)
     hyb_2 = TwoStageHybridRecommender(cbf, iknn, top_m=100, stage2_weight=0.6).fit(train_m)
+
+    # Kiểm tra Adaptive-Hybrid 2 chiều: khóa có 0 tương tác trong train phải có alpha = 0.0
+    zero_items = np.where(hyb_a.item_hist_len_ == 0)[0]
+    assert len(zero_items) > 0
+    alpha_mat = hyb_a.compute_alpha_matrix(val_users)
+    assert np.allclose(alpha_mat[:, zero_items], 0.0), "Khóa lạnh phải nhận alpha=0 trong Adaptive-Hybrid 2 chiều!"
 
     for model in [pop, uknn, iknn, ebb, cbf, hyb_a, hyb_2]:
         scores = model.score_users(val_users)
@@ -210,19 +218,25 @@ def test_pytorch_models_if_available() -> None:
         assert s.shape == (3, n_i) and np.isfinite(s).all()
 
     # Kiểm chứng tương đương toán học 100% giữa forward_pairs (tree) và score_user_chunk (full-graph)
+    # Kiểm tra cả bản đầy đủ (Module 1 + Module 2) lẫn bản KGCN-UP1 (use_user_prop=False)
     for hops in (1, 2, 3):
-        kgcn = KGCNUPRecommender(kg_df, item2idx, n_u, emb_dim=16, n_hops=hops, n_neighbors=4, epochs=2, device="cpu")
-        kgcn.fit(train_df)
-        s_chunk = kgcn.score_users([0, 1])
-        with torch.no_grad():
-            u_t = torch.tensor([0] * n_i + [1] * n_i, dtype=torch.long)
-            i_t = torch.tensor(list(range(n_i)) * 2, dtype=torch.long)
-            s_pairs = kgcn.model_.forward_pairs(u_t, i_t).numpy().reshape(2, n_i)
-        max_diff = float(np.max(np.abs(s_chunk - s_pairs)))
-        assert max_diff < 1e-5, f"Lệch KGCN-UP hops={hops}: max_diff={max_diff}"
+        for use_up in (True, False):
+            kgcn = KGCNUPRecommender(
+                kg_df, item2idx, n_u, emb_dim=16, n_hops=hops, n_neighbors=4,
+                user_triple_size=8, use_user_prop=use_up, epochs=2, device="cpu",
+            )
+            kgcn.fit(train_df)
+            s_chunk = kgcn.score_users([0, 1])
+            with torch.no_grad():
+                u_t = torch.tensor([0] * n_i + [1] * n_i, dtype=torch.long)
+                i_t = torch.tensor(list(range(n_i)) * 2, dtype=torch.long)
+                s_pairs = kgcn.model_.forward_pairs(u_t, i_t).numpy().reshape(2, n_i)
+            max_diff = float(np.max(np.abs(s_chunk - s_pairs)))
+            assert max_diff < 1e-5, f"Lệch KGCN-UP hops={hops}, use_up={use_up}: max_diff={max_diff}"
 
     skgcn = SemanticKGCNUPRecommender(
-        kg_df, item2idx, n_u, course_embeddings=sem_emb, emb_dim=16, n_hops=2, n_neighbors=4, epochs=2, device="cpu"
+        kg_df, item2idx, n_u, course_embeddings=sem_emb, emb_dim=16, n_hops=2, n_neighbors=4,
+        user_triple_size=8, epochs=2, device="cpu",
     ).fit(train_df)
     s_chunk = skgcn.score_users([0, 1])
     with torch.no_grad():
@@ -230,7 +244,7 @@ def test_pytorch_models_if_available() -> None:
         i_t = torch.tensor(list(range(n_i)) * 2, dtype=torch.long)
         s_pairs = skgcn.model_.forward_pairs(u_t, i_t).numpy().reshape(2, n_i)
     assert float(np.max(np.abs(s_chunk - s_pairs))) < 1e-5
-    print("[PASS] PyTorch models & KGCN-UP tree/full-graph exact equivalence verified")
+    print("[PASS] PyTorch models & 2-module KGCN-UP / S-KGCN-UP+ exact equivalence verified")
 
 
 if __name__ == "__main__":
