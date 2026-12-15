@@ -1,6 +1,7 @@
 ﻿Bước lọc,Số tương tác,Số khóa học,Số user,User >= 2 khóa,User >= 3 khóa
 0. Dữ liệu thô khớp khóa ok,12075,1857,6479,1462,629
-"1. Loại tài khoản seeding/hệ thống (thanh bình, unica, template...)",10587,1659,6467,1452,619
-2. Loại tên hiển thị chỉ có 1 từ (tránh trùng tên),9713,1644,5961,1350,562
-3. Loại burst-spam (>= 8 review trong 1 ngày),9084,1630,5940,1329,541
-"4. Khử trùng cặp (user, course)",9079,1630,5940,1329,540
+1. Bỏ dòng thiếu review_rating (NaN),11815,1597,6447,1452,625
+"2. Loại tài khoản seeding/hệ thống (thanh bình, unica, template...)",10517,1589,6435,1442,615
+3. Loại tên hiển thị chỉ có 1 từ (tránh trùng tên),9646,1577,5931,1340,559
+4. Loại ngoại lai burst-spam (> P99.5 = 7 review/ngày),9027,1573,5910,1319,538
+"5. Khử trùng cặp (user, course)",9022,1573,5910,1319,537

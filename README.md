@@ -9,6 +9,8 @@
 ```text
 DS300_Nhom3_Course-Recommendation/
 ├── data/
+│   ├── external/                        # Tài nguyên chuẩn bên ngoài
+│   │   └── vietnamese-stopwords-dash.txt # 1.942 stopwords tiếng Việt chuẩn (stopwords/vietnamese-stopwords)
 │   ├── raw/                             # Dữ liệu thô cào từ 14 danh mục Unica
 │   │   ├── unica_courses.csv            # 2.085 khóa học (giá, giảng viên, rating, URL)
 │   │   ├── unica_courses_detail.csv     # Chi tiết từng khóa (mô tả, mục tiêu, mục lục, số học viên)
@@ -16,15 +18,15 @@ DS300_Nhom3_Course-Recommendation/
 │   │   └── unica_reviews.csv            # 12.075 đánh giá thô (tên, 1–5 sao, nhận xét, ngày)
 │   ├── processed/                       # Dữ liệu sạch & các tập chia cho thực nghiệm
 │   │   ├── courses_clean.csv            # 2.084 khóa học sạch + 3 cột văn bản (có tách từ pyvi)
-│   │   ├── interactions_clean.csv       # 9.079 tương tác sạch sau khi lọc seeding/bot & tên rác
-│   │   ├── train_main.csv               # Tập train chính (6.934 tương tác) cho Warm & User Cold-Start
-│   │   ├── val_warm.csv                 # Tập validation Warm (518 users >= 3 khóa, khóa kế cuối)
-│   │   ├── test_warm.csv                # Tập test Warm (518 users >= 3 khóa, khóa cuối cùng)
-│   │   ├── test_user_cold.csv           # Tập test User Cold-Start (747 users có 1 khóa train)
-│   │   ├── train_for_item_cold.csv      # Tập train đã ẩn 15% khóa học (6.365 dòng) cho Item Cold-Start
-│   │   ├── test_item_cold.csv           # Tập test Item Cold-Start (179 dòng trên 123 khóa mới)
-│   │   ├── unica_kg_triples.csv         # Đồ thị tri thức Unica (18.756 cạnh, 4.740 nút) cho KGCN-UP
-│   │   ├── cleaning_funnel.csv          # Số liệu qua 4 bước lọc nhiễu
+│   │   ├── interactions_clean.csv       # 9.022 tương tác sạch (bỏ NaN rating, seeding/bot, P99.5 spam)
+│   │   ├── train_main.csv               # Tập train chính (6.889 tương tác) cho Warm & User Cold-Start
+│   │   ├── val_warm.csv                 # Tập validation Warm (516 users >= 3 khóa, khóa kế cuối)
+│   │   ├── test_warm.csv                # Tập test Warm (516 users >= 3 khóa, khóa cuối cùng)
+│   │   ├── test_user_cold.csv           # Tập test User Cold-Start (739 users có 1 khóa train)
+│   │   ├── train_for_item_cold.csv      # Tập train đã ẩn 15% khóa học (6.289 dòng) cho Item Cold-Start
+│   │   ├── test_item_cold.csv           # Tập test Item Cold-Start (176 dòng trên 119 khóa mới)
+│   │   ├── unica_kg_triples.csv         # Đồ thị tri thức Unica (18.746 cạnh, 4.921 nút) cho KGCN-UP
+│   │   ├── cleaning_funnel.csv          # Số liệu qua 5 bước lọc nhiễu
 │   │   ├── split_summary.csv            # Thống kê số dòng/user/khóa của các tập chia
 │   │   └── dataset_stats.json           # Chỉ số tóm tắt nhanh của bộ dữ liệu sạch
 │   └── README.md                        # Chi tiết schema & thống kê dữ liệu
@@ -55,8 +57,8 @@ DS300_Nhom3_Course-Recommendation/
 
 ## Tóm tắt Bộ dữ liệu
 - **Khóa học sạch:** `2.084` khóa (14 danh mục, 970 giảng viên), đã lọc emoji/URL và tách từ tiếng Việt bằng `pyvi`.
-- **Tương tác sạch:** `9.079` tương tác trên `5.940` người dùng (`1.329` user $\ge 2$ khóa, `540` user $\ge 3$ khóa), độ thưa `99,93%`.
-- **Đồ thị tri thức:** `18.756` bộ ba, `4.740` thực thể (5 loại quan hệ).
+- **Tương tác sạch:** `9.022` tương tác trên `5.910` người dùng (độ nhất quán cùng danh mục `22,99%` = gấp `2,32×` ngẫu nhiên), độ thưa `99,93%`.
+- **Đồ thị tri thức:** `18.746` bộ ba, `4.921` thực thể (5 loại quan hệ; stopwords chuẩn + `ViPosTagger` + `qcut`).
 
 ## Hướng dẫn nhanh
 

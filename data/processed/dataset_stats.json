@@ -2,11 +2,12 @@
   "n_courses": 2084,
   "n_categories": 14,
   "n_teachers": 970,
-  "n_interactions_clean": 9079,
-  "n_users_clean": 5940,
+  "n_interactions_clean": 9022,
+  "n_users_clean": 5910,
   "sparsity_full_pct": 99.9267,
-  "same_cat_consistency_pct": 23.0,
+  "same_cat_consistency_pct": 22.99,
   "random_same_cat_pct": 9.92,
-  "n_kg_triples": 18756,
-  "n_kg_entities": 4740
+  "burst_p995_threshold": 7.0,
+  "n_kg_triples": 18746,
+  "n_kg_entities": 4921
 }
